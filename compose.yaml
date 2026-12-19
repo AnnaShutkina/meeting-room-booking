@@ -1,0 +1,33 @@
+services:
+  db:
+    image: postgres:16.6-alpine
+    environment:
+      POSTGRES_DB: booking
+      POSTGRES_USER: booking
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-booking}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U booking -d booking"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes: [pgdata:/var/lib/postgresql/data]
+  calendar:
+    build: .
+    command: ["uvicorn","stub_calendar.main:app","--host","0.0.0.0","--port","9000"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:9000/control/mode')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://booking:${POSTGRES_PASSWORD:-booking}@db:5432/booking
+      CALENDAR_BASE_URL: http://calendar:9000
+    ports: ["8000:8000"]
+    depends_on:
+      db: {condition: service_healthy}
+      calendar: {condition: service_healthy}
+volumes:
+  pgdata:
