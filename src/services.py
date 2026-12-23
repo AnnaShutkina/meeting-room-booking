@@ -29,12 +29,25 @@ async def create_booking(db,user,data,key,calendar):
     resource=await db.get(Resource,data.resource_id)
     if not resource: raise DomainError(404,"NOT_FOUND","Переговорка не найдена")
     if not resource.is_active: raise DomainError(409,"RESOURCE_INACTIVE","Переговорка отключена")
-    count=await db.scalar(select(func.count()).select_from(Booking).where(Booking.user_id==user.id,Booking.status.in_(ACTIVE)))
-    if count>=5: raise DomainError(409,"BOOKING_LIMIT_REACHED","Достигнут лимит активных броней")
     working,stale=await calendar.is_working(start.date())
     if not working: raise DomainError(422,"NON_WORKING_DAY","Дата не является рабочей")
     overlap=await db.scalar(select(Booking.id).where(Booking.resource_id==data.resource_id,Booking.status.in_(ACTIVE),Booking.starts_at<end,Booking.ends_at>start).limit(1))
     if overlap: raise DomainError(409,"SLOT_TAKEN","Время уже занято")
+    count = await db.scalar(
+        select(func.count())
+        .select_from(Booking)
+        .where(
+            Booking.user_id == user.id,
+            Booking.status.in_(ACTIVE),
+        )
+    )
+
+    if count >= 5:
+        raise DomainError(
+            409,
+            "BOOKING_LIMIT_REACHED",
+            "Достигнут лимит активных броней",
+        )
     booking=Booking(resource_id=data.resource_id,user_id=user.id,starts_at=start,ends_at=end,status="pending",comment=data.comment,calendar_data_stale=stale)
     db.add(booking); await db.flush()
     db.add(Idempotency(key=key,body_hash=digest,booking_id=booking.id))

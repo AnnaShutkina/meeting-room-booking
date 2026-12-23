@@ -25,3 +25,12 @@ class TokenOut(BaseModel):
     token_type:str="bearer"
 class EquipmentFilter(BaseModel):
     equipment:list[str]
+class Pagination(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    has_more: bool
+
+class ResourceList(BaseModel):
+    data: list[ResourceOut]
+    pagination: Pagination
